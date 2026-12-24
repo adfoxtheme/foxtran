@@ -1,6 +1,6 @@
 # Foxtran
 
-**Select, translate, and replace text across Windows apps.** Foxtran is a lightweight Windows 10/11 tray app with a WPF settings and reading interface, WinForms notification and floating windows, Windows UI Automation, and a Rust translation core.
+**Select, translate, and replace text across Windows apps.** Created by [adfoxtheme](https://github.com/adfoxtheme). Foxtran is a lightweight Windows 10/11 tray app with a WPF settings and reading interface, WinForms notification and floating windows, Windows UI Automation, and a Rust translation core.
 
 ## Screenshots
 
@@ -88,5 +88,3 @@ These projects were reviewed for public design and implementation guidance. Foxt
 - [OpenTranslate](https://github.com/nanof/OpenTranslate) — clipboard translation and editable versus read-only workflow. PolyForm Noncommercial License 1.0.0 (the repository's current README); do not reuse its code for commercial use without a separate license.
 
 Each project keeps its own license and attribution requirements. Since Foxtran only uses them as references and includes no code from them, their licenses do not apply to Foxtran's implementation.
-
-
