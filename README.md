@@ -41,7 +41,7 @@ Compatibility depends on what each source application exposes through Windows ac
 
 ## Download and install
 
-On each push to `main`, GitHub Actions builds a Windows x64 setup program. Download `Foxtran-Setup.exe` from the workflow run's **Artifacts** section. Version tags such as `v0.4.10` also publish the installer under the repository's **Releases** page.
+Push a version tag such as `v0.4.11` to build and publish the Windows x64 setup program under the repository's **Releases** page. Download `Foxtran-Setup.exe` from the release assets. GitHub Actions also builds the installer on pushes to `main`, but release downloads are the recommended way to install Foxtran.
 
 Run the setup program and follow the wizard. The default location is `C:\Program Files\Foxtran`. You can choose whether to create a desktop shortcut, and the final wizard page offers to launch Foxtran. The installer also creates a Start menu shortcut.
 
@@ -88,3 +88,4 @@ These projects were reviewed for public design and implementation guidance. Foxt
 - [OpenTranslate](https://github.com/nanof/OpenTranslate) — clipboard translation and editable versus read-only workflow. PolyForm Noncommercial License 1.0.0 (the repository's current README); do not reuse its code for commercial use without a separate license.
 
 Each project keeps its own license and attribution requirements. Since Foxtran only uses them as references and includes no code from them, their licenses do not apply to Foxtran's implementation.
+
