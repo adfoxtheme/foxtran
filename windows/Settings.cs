@@ -1,0 +1,341 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media.Animation;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+using System.Collections.Generic;
+
+sealed class SettingsWindow:Window {
+ readonly string[] urls={"https://api.openai.com/v1","https://generativelanguage.googleapis.com/v1beta/openai","https://api.deepseek.com","https://openrouter.ai/api/v1","https://api.groq.com/openai/v1","http://127.0.0.1:11434/v1","http://127.0.0.1:1234/v1",""};
+ readonly string[] models={"gpt-4o-mini","gemini-2.5-flash","deepseek-chat","openai/gpt-4o-mini","llama-3.3-70b-versatile","qwen2.5","local-model",""};
+
+ readonly Config c;
+ readonly Bubble bubble;
+ readonly Action<Config,string> store;
+ readonly ResourceDictionary templates;
+ readonly string[] icons={"\uE80F","\uE950","\uE775","\uE765","\uE790","\uE946"};
+ readonly string[] hints={"Tùy chỉnh cách Foxtran hoạt động trên Windows.|Choose how Foxtran runs on Windows.","Kết nối dịch vụ dịch thuật của bạn.|Connect your translation service.","Chọn ngôn ngữ và định dạng bản dịch.|Choose a language and translation preferences.","Dịch và thay thế văn bản đang chọn.|Translate and replace selected text.","Tùy chỉnh màu sắc, ngôn ngữ và nút dịch.|Customize the theme, display language and translation button.","Thông tin ứng dụng và quyền riêng tư.|Application details and privacy."};
+ readonly string[] pages={"Tổng quan|General","Công cụ dịch|Translation engine","Dịch thuật|Translation","Phím tắt|Hotkeys","Giao diện|Appearance","Giới thiệu|About"};
+ string token;
+ bool dark,testing,invalidSecret;
+ int page;
+ StackPanel body;
+ TextBlock status;
+ BitmapSource logo;
+ [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
+ public SettingsWindow(Config config,Bubble b,Action<Config,string> save){
+  c=config;bubble=b;store=save;
+  try{token=c.Key();}catch{token="";invalidSecret=true;}
+  Title="Foxtran";Width=884;Height=632;MinWidth=710;MinHeight=460;
+  WindowStartupLocation=WindowStartupLocation.CenterScreen;
+  FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;UseLayoutRounding=true;
+  var asm=GetType().Assembly;
+  using(var stream=asm.GetManifestResourceStream("Theme.xaml"))templates=(ResourceDictionary)XamlReader.Load(stream);
+  Resources.MergedDictionaries.Add(templates);
+  using(var stream=asm.GetManifestResourceStream("fox.ico")){
+   var images=new IconBitmapDecoder(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
+   logo=images.Frames.Last();Icon=images.Frames.First(i=>i.PixelWidth==32);
+  }
+  SourceInitialized+=delegate{TitleBar();};
+  SystemEvents.UserPreferenceChanged+=Changed;
+  Closed+=delegate{SystemEvents.UserPreferenceChanged-=Changed;token="";};
+  Build();
+ }
+ void Changed(object sender,UserPreferenceChangedEventArgs e){
+  Dispatcher.BeginInvoke((Action)delegate{if(IsVisible&&c.Theme=="System"&&dark!=IsDark())Build();});
+ }
+ void TitleBar(){
+  var h=new WindowInteropHelper(this).Handle;if(h==IntPtr.Zero)return;
+  int v=dark?1:0;if(DwmSetWindowAttribute(h,20,ref v,4)!=0)DwmSetWindowAttribute(h,19,ref v,4);
+ }
+ bool IsDark(){return IsDark(c);}
+ public static bool IsDark(Config c){
+  if(c.Theme!="System")return c.Theme=="Dark";
+  return Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1))==0;
+ }
+ string L(string pair){var s=pair.Split('|');return s.Length==1?s[0]:c.T(s[0],s[1]);}
+ static SolidColorBrush Hex(string hex){return new SolidColorBrush((Color)ColorConverter.ConvertFromString("#"+hex));}
+ Brush B(string name){return (Brush)Resources[name];}
+ public static void SetPalette(ResourceDictionary colors,bool dark){
+  var names="base rail ink muted line card field accent contrast tint hover".Split();
+  var palette=(dark?"1C1E20 202325 F7F8FA B5BFC2 393E42 282B2E 323639 49DEAC 092B20 174B39 364744":"F4F6F7 EDF1F3 172126 56636B DCE3E6 FFFFFF F9FAFB 047956 FFFFFF D6EEE6 E6F4EF").Split();
+  for(int i=0;i<names.Length;i++)colors[names[i]]=Hex(palette[i]);
+ }
+ void Colors(){
+  dark=IsDark();
+  SetPalette(Resources,dark);
+  Background=B("base");Foreground=B("ink");TitleBar();
+ }
+ TextBlock Text(string s,double size=14,string color="ink",bool bold=false){
+  return new TextBlock{Text=L(s),FontSize=size,Foreground=B(color),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap};
+ }
+ TextBlock Symbol(string glyph,string color="muted",int size=18){
+  var t=Text(glyph,size,color);t.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");return t;
+ }
+ static StackPanel Line(params UIElement[] items){
+  var p=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+  foreach(var item in items)p.Children.Add(item);return p;
+ }
+ static void Pin(DockPanel p,UIElement item,Dock side){
+  DockPanel.SetDock(item,side);p.Children.Add(item);
+ }
+ Border Box(UIElement child,string bg="card",int pad=16,int radius=10){
+  return new Border{CornerRadius=new CornerRadius(radius),Background=B(bg),BorderBrush=B("line"),BorderThickness=new Thickness(1),Padding=new Thickness(pad),Child=child};
+ }
+ Button ButtonOf(object content,Action click,bool primary=false){
+  var btn=new Button{Content=content,HorizontalContentAlignment=HorizontalAlignment.Center};
+  if(primary){btn.Background=B("accent");btn.Foreground=B("contrast");btn.BorderBrush=B("accent");btn.FontWeight=FontWeights.SemiBold;}
+  btn.Click+=delegate{click();};return btn;
+ }
+ void Card(string title,string sub,FrameworkElement field){
+  var row=new DockPanel{LastChildFill=true};
+  if(field!=null){
+   field.VerticalAlignment=VerticalAlignment.Center;field.Margin=new Thickness(14,0,0,0);
+   System.Windows.Automation.AutomationProperties.SetName(field,L(title));Pin(row,field,Dock.Right);
+  }
+  var labels=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+  labels.Children.Add(Text(title,14,"ink",true));
+  if(sub!=""){var detail=Text(sub,12.5,"muted");detail.Margin=new Thickness(0,3,0,0);labels.Children.Add(detail);}
+  row.Children.Add(labels);var card=Box(row);card.MinHeight=66;card.Margin=new Thickness(0,0,0,9);body.Children.Add(card);
+ }
+ void Switch(string name,string note,bool value,Action<bool> update){
+  var check=new CheckBox{IsChecked=value};check.Click+=delegate{update(check.IsChecked==true);};Card(name,note,check);
+ }
+ ComboBox Choose(string[] options,int index,Action<int> update,int width=220){
+  var list=new ComboBox{Width=width,Height=35,ItemsSource=options,SelectedIndex=index};
+  list.SelectionChanged+=delegate{int i=list.SelectedIndex;if(i>=0)update(i);};return list;
+ }
+ void Build(){
+  Colors();
+  var root=new DockPanel{Background=B("base")};
+  var rail=new DockPanel{Width=208,Background=B("rail")};
+  Pin(root,rail,Dock.Left);
+  var brand=Line(new Image{Source=logo,Width=36,Height=36,Margin=new Thickness(0,0,10,0)},Text("Foxtran",21,"ink",true));
+  brand.Margin=new Thickness(20,25,0,31);Pin(rail,brand,Dock.Top);
+  var version=Text("Foxtran   •   0.4.10 Preview",12,"muted");version.Margin=new Thickness(23,0,0,22);Pin(rail,version,Dock.Bottom);
+  var nav=new StackPanel{Margin=new Thickness(11,0,11,0)};
+  rail.Children.Add(nav);
+  for(int i=0;i<pages.Length;i++){
+   int id=i;bool active=id==page;
+   var label=Text(pages[i],14,active?"accent":"ink",active);label.Margin=new Thickness(13,0,0,0);
+   var bar=new Border{Width=3,Height=18,CornerRadius=new CornerRadius(2),Background=active?B("accent"):Brushes.Transparent,Margin=new Thickness(0,0,12,0)};
+   var button=ButtonOf(Line(bar,Symbol(icons[i],active?"accent":"ink"),label),delegate{page=id;Build();});
+   button.Padding=new Thickness(0,11,0,11);button.Margin=new Thickness(0,0,0,4);
+   button.Background=active?B("tint"):Brushes.Transparent;button.BorderBrush=Brushes.Transparent;
+   button.HorizontalContentAlignment=HorizontalAlignment.Left;
+   nav.Children.Add(button);
+  }
+  var right=new DockPanel{Margin=new Thickness(28,0,25,0)};
+  root.Children.Add(right);
+  var header=new StackPanel{Margin=new Thickness(0,20,0,20)};
+  header.Children.Add(Text(pages[page],27,"ink",true));header.Children.Add(Text(hints[page],13,"muted"));
+  Pin(right,header,Dock.Top);
+  var footer=new DockPanel{Margin=new Thickness(0,13,0,17)};
+  var save=ButtonOf(L("Lưu thay đổi|Save changes"),delegate{
+   try{
+    if(c.Shortcut==c.ReadShortcut)throw new Exception(L("Chọn hai tổ hợp phím khác nhau.|Choose two different shortcuts."));
+    if(!c.Google&&invalidSecret)throw new Exception(L("Nhập lại khóa API.|Re-enter your API key."));
+    if(!c.Google&&String.IsNullOrWhiteSpace(c.Model))throw new Exception(L("Nhập model AI.|Enter a model."));
+    if(!c.Google)c.Url();store(c,invalidSecret?null:token);status.Text=L("Đã lưu cài đặt.|Settings saved.");
+   }catch(Exception ex){status.Text=c.Error(ex);}
+  },true);
+  save.MinWidth=144;save.Height=38;Pin(footer,save,Dock.Right);
+  status=Text(!c.Google&&invalidSecret?"Nhập lại khóa API.|Re-enter your API key.":"",13,"muted");
+  footer.Children.Add(status);Pin(right,footer,Dock.Bottom);
+  body=new StackPanel{Margin=new Thickness(0,0,5,0)};
+  right.Children.Add(new ScrollViewer{Style=(Style)templates["SlimViewer"],VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=body});
+  switch(page){
+   case 0:
+    Switch("Icon dịch thay thế|Replace icon","Chỉ hiện trong vùng chỉnh sửa.|Only for editable text.",c.Floating,v=>{c.ReadIcon=c.ShowRead;c.Floating=v;});
+    Switch("Icon dịch để đọc|Read icon","Tắt cả hai icon vẫn dùng được phím tắt.|Both shortcuts work even with icons off.",c.ShowRead,v=>c.ReadIcon=v);
+    Switch("Khởi động cùng Windows|Start with Windows","",c.Startup,v=>c.Startup=v);
+    Switch("Khởi động ẩn|Start minimized","Ẩn cửa sổ khi tự chạy cùng Windows.|Hide settings on Windows sign-in.",c.Hidden,v=>c.Hidden=v);
+    Switch("Đóng xuống khay hệ thống|Minimize to tray on close","Giữ Foxtran chạy khi bấm nút X.|Keep Foxtran running when you close the window.",c.ToTray,v=>c.ToTray=v);
+    Switch("Thông báo|Notifications","",c.Notifications,v=>c.Notifications=v);
+break;
+   case 1:Providers();break;
+   case 2:Translation();break;
+   case 3:Keys();break;
+   case 4:Appearance();break;
+   case 5:
+    Card("Foxtran 0.4.10 Preview","Dịch văn bản ngay trong ứng dụng Windows.|Translate text directly in Windows apps.",new Image{Width=56,Height=56,Source=logo});
+    Card("Quyền riêng tư|Privacy","Đoạn bạn yêu cầu dịch được gửi tới nhà cung cấp đã chọn. Khóa API được mã hóa theo tài khoản Windows.|Text you request to translate goes to your selected provider. API keys are encrypted for your Windows account.",null);
+#if PREVIEW
+    Card("Công nghệ|Technology","Windows x64   ·   WPF   ·   .NET Framework",null);
+#else
+    Card("Công nghệ|Technology","Windows x64   ·   WPF   ·   Rust",null);
+#endif
+    break;
+  }
+  Content=root;
+  if(c.Animations&&IsVisible)body.BeginAnimation(OpacityProperty,new DoubleAnimation(.5,1,TimeSpan.FromMilliseconds(140)));
+ }
+ static BitmapSource BitmapImageOf(System.Drawing.Bitmap bmp){
+  using(var ms=new MemoryStream()){
+   bmp.Save(ms,System.Drawing.Imaging.ImageFormat.Png);ms.Position=0;
+   var result=BitmapFrame.Create(ms,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+   result.Freeze();return result;
+  }
+ }
+ public class Entry { public string Label{get;set;} public BitmapSource Flag{get;set;} public string Target{get;set;} }
+ Entry Locale(LanguageChoice l){return Locale(l,c);}
+ public static Entry Locale(LanguageChoice l,Config c){
+  string[] codes={"vn","gb","th","cn","tw","jp","kr","fr","de","es","ru","pt","it","id"};
+  string[] english={"Vietnamese","English","Thai","Chinese (Simplified)","Chinese (Traditional)","Japanese","Korean","French","German","Spanish","Russian","Portuguese","Italian","Indonesian"};
+  int i=Array.IndexOf(codes,l.Code);
+  using(var bm=new System.Drawing.Bitmap(25,17)){
+   using(var g=System.Drawing.Graphics.FromImage(bm))l.Draw(g,0,0);
+   return new Entry{Label=c.T(l.Name,i<0?l.Target:english[i]),Target=l.Target,Flag=BitmapImageOf(bm)};
+  }
+ }
+ void Translation(){
+  var entries=LanguageChoice.All.Select(Locale).OrderBy(e=>e.Label,StringComparer.Create(new System.Globalization.CultureInfo(c.T("vi-VN","en-US")),true)).ToArray();
+  var list=new ComboBox{Height=36,Width=242,ItemsSource=entries,ItemTemplate=(DataTemplate)templates["flag"],SelectedValuePath="Target",SelectedValue=c.Language};
+  TextSearch.SetTextPath(list,"Label");
+  list.SelectionChanged+=delegate{var chosen=list.SelectedItem as Entry;if(chosen!=null)c.Language=chosen.Target;};
+  Card("Dịch sang|Translate to","Tự phát hiện ngôn ngữ nguồn.|Source language detected automatically.",list);
+  if(c.Google){Card("Google Dịch|Google Translate","Ngôn ngữ nguồn được nhận diện tự động. Các tùy chọn định dạng chỉ áp dụng khi dịch bằng AI.|Source language is detected automatically. Formatting preferences apply to AI translation only.",null);return;}
+  Switch("Giữ nguyên xuống dòng|Preserve line breaks","",c.Lines,v=>c.Lines=v);
+  Switch("Giữ nguyên liên kết|Preserve links","",c.Links,v=>c.Links=v);
+  Switch("Giữ nguyên mã nguồn|Preserve code","",c.Code,v=>c.Code=v);
+  body.Children.Add(Text("Các tùy chọn định dạng được gửi dưới dạng hướng dẫn cho AI.|Formatting preferences are sent as instructions to the AI.",12,"muted"));
+ }
+ void Keys(){
+  ShortcutCard(false); ShortcutCard(true);
+  body.Children.Add(Text("Hai phím tắt hoạt động ngay cả khi tắt cả hai icon trong Tổng quan.|Both shortcuts work even when both icons are disabled in General.",13,"muted"));
+ }
+ void ShortcutCard(bool read){
+  var keys=new[]{"Ctrl + Alt + T","Ctrl + Alt + R","Ctrl + Alt + E","Ctrl + Alt + D","Ctrl + Shift + T","Alt + Q","Alt + T","Ctrl + Shift + Space"};
+  var caps=Line();
+  Action update=delegate{
+   caps.Children.Clear();
+   foreach(var part in (read?c.ReadShortcut:c.Shortcut).Split('+')){
+    var key=Box(Text(part.Trim(),15,"ink",true),"field",12,6);key.Margin=new Thickness(0,0,8,0);caps.Children.Add(key);
+   }
+  };
+  Card(read?"Dịch để đọc|Translate to read":"Dịch thay thế|Translate and replace","",Choose(keys,Array.IndexOf(keys,read?c.ReadShortcut:c.Shortcut),i=>{if(read)c.ReadShortcut=keys[i];else c.Shortcut=keys[i];update();}));
+  update();Card(read?"Mở cửa sổ bản dịch|Open translation popup":"Thay văn bản đã chọn|Replace selected text","",caps);
+ }
+ Border Input(Control box){
+  box.BorderThickness=new Thickness(0);box.Foreground=B("ink");box.Background=B("field");box.VerticalContentAlignment=VerticalAlignment.Center;
+  var border=Box(box,"field",7,6);border.Width=267;border.Height=36;
+  box.GotKeyboardFocus+=delegate{border.BorderBrush=B("accent");};box.LostKeyboardFocus+=delegate{border.BorderBrush=B("line");};
+  return border;
+ }
+ void Providers(){
+  var tabs=new UniformGrid{Columns=2,Margin=new Thickness(0,0,0,12)};
+  foreach(bool google in new[]{true,false}){
+   var label=Text(google?"Google Dịch|Google Translate":"Dịch bằng AI|AI translation",14,google==c.Google?"accent":"ink",true);
+   label.Margin=new Thickness(10,0,0,0);
+   var btn=ButtonOf(Line(Symbol(google?"\uE775":"\uE950",google==c.Google?"accent":"muted"),label),delegate{
+    if(!testing&&google!=c.Google){c.Google=google;Build();}
+   });
+   btn.Height=44;btn.Margin=new Thickness(0,0,4,0);
+   if(google==c.Google){btn.Background=B("tint");btn.BorderBrush=B("accent");}
+   tabs.Children.Add(btn);
+  }
+  body.Children.Add(tabs);
+  if(c.Google){
+   Card("Google Dịch|Google Translate","Dịch trực tuyến, tự nhận diện ngôn ngữ nguồn. Không cần nhập khóa API.|Online translation with source language detection. No API key required.",null);
+   var lang=LanguageChoice.All.FirstOrDefault(x=>x.Target==c.Language);
+   Card("Dịch sang|Translate to",lang==null?"—":Locale(lang).Label,ButtonOf(L("Thay đổi|Change"),delegate{page=2;Build();}));
+   var check=ButtonOf(L("Kiểm tra kết nối|Test connection"),TestConnection);check.IsEnabled=!testing;
+   Card("Kết nối|Connection","Gửi thử “Hello” tới Google.|Send “Hello” to Google.",check);
+   body.Children.Add(Text("Đoạn bạn yêu cầu dịch được gửi tới Google. Dịch vụ web không chính thức có thể giới hạn lượt dịch.|Selected text is sent to Google on request. The unofficial web service may limit requests.",12.5,"muted"));
+   return;
+  }
+  var providers=new[]{"OpenAI","Gemini","DeepSeek","OpenRouter","Groq","Ollama","LM Studio",L("Tùy chỉnh|Custom")};
+  int idx=Array.IndexOf(urls,c.BaseUrl);
+  Card("Nhà cung cấp|Provider","",Choose(providers,idx<0?7:idx,i=>{
+   if(c.BaseUrl!=urls[i])token="";
+   c.BaseUrl=urls[i];c.Model=models[i];invalidSecret=false;Build();
+  },267));
+  var model=new TextBox{Text=c.Model,CaretBrush=B("ink")};model.TextChanged+=delegate{c.Model=model.Text.Trim();};
+  Card("Mô hình|Model","",Input(model));
+  var endpoint=new TextBox{Text=c.BaseUrl,CaretBrush=B("ink")};
+  var password=new PasswordBox{Password=token,CaretBrush=B("ink")};
+  var plain=new TextBox{Text=token,CaretBrush=B("ink")};
+  var hidden=Input(password);var shown=Input(plain);hidden.Width=shown.Width=219;shown.Visibility=Visibility.Collapsed;
+  password.PasswordChanged+=delegate{if(hidden.IsVisible){token=password.Password;invalidSecret=false;}};
+  plain.TextChanged+=delegate{if(shown.IsVisible){token=plain.Text;invalidSecret=false;}};
+  endpoint.TextChanged+=delegate{c.BaseUrl=endpoint.Text.Trim();token="";plain.Clear();password.Clear();invalidSecret=false;};
+  Card("Địa chỉ API|Base URL","Đổi địa chỉ sẽ xóa khóa đang nhập.|Changing the URL clears the key.",Input(endpoint));
+  var eye=ButtonOf(Symbol("\uE7B3","ink",16),delegate{
+   bool reveal=hidden.IsVisible;
+   if(reveal)plain.Text=token;else password.Password=token;
+   hidden.Visibility=reveal?Visibility.Collapsed:Visibility.Visible;shown.Visibility=reveal?Visibility.Visible:Visibility.Collapsed;
+  });
+  eye.Width=40;eye.Padding=new Thickness(0);eye.Height=36;eye.Margin=new Thickness(8,0,0,0);eye.ToolTip=L("Ẩn hoặc hiện khóa|Show or hide key");
+  Card("Khóa API|API key","",Line(hidden,shown,eye));
+  var test=ButtonOf(L("Kiểm tra kết nối|Test connection"),TestConnection);test.IsEnabled=!testing;
+  Card("Trạng thái|Status","Gửi thử “Hello” tới máy chủ.|Send “Hello” to the server.",test);
+ }
+ async void TestConnection(){
+  if(testing)return;testing=true;
+  var draft=c.Copy();var secret=c.Google?null:token;Build();status.Text=L("Đang kiểm tra…|Checking…");
+  try{await Task.Run(()=>draft.Translate("Hello",secret));status.Text=L("Kết nối thành công.|Connection successful.");}
+  catch(Exception ex){status.Text=L("Kết nối thất bại. |Connection failed. ")+c.Error(ex);}
+  finally{testing=false;if(IsVisible&&page==1){var note=status.Text;Build();status.Text=note;}}
+ }
+ Border Mini(string color,int width,int height,int x,int y){
+  return new Border{Background=Hex(color),Width=width,Height=height,CornerRadius=new CornerRadius(3),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(x,y,0,0)};
+ }
+ void Appearance(){
+  var choices=new UniformGrid{Columns=3,Margin=new Thickness(0,0,0,14)};
+  foreach(string theme in new[]{"System","Light","Dark"}){
+   bool active=c.Theme==theme,night=theme=="Dark";
+   var preview=new Grid{Height=73,Width=124};
+   preview.Children.Add(Mini(night?"363A40":"DCE6ED",124,72,0,0));
+   preview.Children.Add(Mini(theme=="Light"?"BDCCD7":"202934",38,72,0,0));
+   preview.Children.Add(Mini("04875C",28,7,5,16));
+   preview.Children.Add(Mini(night?"AAC0CA":"7F97A6",33,4,46,12));
+   for(int y=24;y<64;y+=15)preview.Children.Add(Mini(night?"515860":"FFFFFF",70,11,46,y));
+   var stack=new StackPanel();stack.Children.Add(preview);
+   var title=Text((active?"✓  ":"")+theme,14,active?"accent":"ink",true);
+   title.HorizontalAlignment=HorizontalAlignment.Center;title.Margin=new Thickness(0,7,0,0);stack.Children.Add(title);
+   var tile=ButtonOf(stack,delegate{c.Theme=theme;Build();});tile.Padding=new Thickness(3,11,3,8);
+   tile.Margin=new Thickness(0,0,6,0);
+   if(active){tile.Background=B("tint");tile.BorderBrush=B("accent");}
+   choices.Children.Add(tile);
+  }
+  body.Children.Add(choices);
+  var options=new[]{Locale(LanguageChoice.All.First(l=>l.Code=="vn")),Locale(LanguageChoice.All.First(l=>l.Code=="gb"))};
+  options[0].Label="Tiếng Việt";options[1].Label="English";
+  var langs=new ComboBox{Width=190,Height=35,ItemsSource=options,ItemTemplate=(DataTemplate)templates["flag"],SelectedIndex=c.Ui=="en"?1:0};
+  langs.SelectionChanged+=delegate{if(langs.SelectedIndex>=0){c.Ui=langs.SelectedIndex==1?"en":"vi";Build();}};
+  Card("Ngôn ngữ hiển thị|Display language","Không đổi ngôn ngữ bản dịch.|Does not change the target language.",langs);
+  int[] sizes={28,34,40};
+  var img=new Image{Margin=new Thickness(0,0,14,0),VerticalAlignment=VerticalAlignment.Center};
+  Action refresh=delegate{using(var bm=bubble.Frame(c.Diameter)){img.Source=BitmapImageOf(bm);img.Width=img.Height=bm.Width;}};
+  refresh();
+  var pick=Choose(new[]{L("Nhỏ|Small")+" · 28 px",L("Vừa|Medium")+" · 34 px",L("Lớn|Large")+" · 40 px"},Array.IndexOf(sizes,c.Diameter),i=>{c.Diameter=sizes[i];refresh();},145);
+  Card("Kích thước nút dịch|Translation button size","",Line(img,pick));
+  Switch("Hiệu ứng chuyển động|Motion effects","",c.Animations,v=>c.Animations=v);
+ }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
