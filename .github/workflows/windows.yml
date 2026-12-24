@@ -1,0 +1,18 @@
+name: Foxtran Windows
+on: [workflow_dispatch, push]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup default stable
+      - run: .\test.cmd
+      - run: .\build.cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Foxtran-x64
+          path: |
+            dist/Foxtran.exe
+            dist/foxtran_core.dll
