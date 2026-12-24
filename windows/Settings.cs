@@ -4,9 +4,11 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Interop;
+using System.Windows.Shell;
 using System.Windows.Markup;
 using System.Windows.Media.Animation;
 using System.Runtime.InteropServices;
@@ -30,12 +32,15 @@ sealed class SettingsWindow:Window {
  int page;
  StackPanel body;
  TextBlock status;
+ Button maximizeButton;
  BitmapSource logo;
  [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  public SettingsWindow(Config config,Bubble b,Action<Config,string> save){
   c=config;bubble=b;store=save;
   try{token=c.Key();}catch{token="";invalidSecret=true;}
   Title="Foxtran";Width=884;Height=632;MinWidth=710;MinHeight=460;
+  WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.CanResize;
+  WindowChrome.SetWindowChrome(this,new WindowChrome{CaptionHeight=42,ResizeBorderThickness=new Thickness(6),GlassFrameThickness=new Thickness(0),CornerRadius=new CornerRadius(0)});
   WindowStartupLocation=WindowStartupLocation.CenterScreen;
   FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;UseLayoutRounding=true;
   var asm=GetType().Assembly;
@@ -48,6 +53,7 @@ sealed class SettingsWindow:Window {
   SourceInitialized+=delegate{TitleBar();};
   SystemEvents.UserPreferenceChanged+=Changed;
   Closed+=delegate{SystemEvents.UserPreferenceChanged-=Changed;token="";};
+  StateChanged+=delegate{if(maximizeButton!=null)maximizeButton.Content=WindowState==WindowState.Maximized?"\uE923":"\uE922";};
   Build();
  }
  void Changed(object sender,UserPreferenceChangedEventArgs e){
@@ -69,6 +75,7 @@ sealed class SettingsWindow:Window {
   var names="base rail ink muted line card field accent contrast tint hover".Split();
   var palette=(dark?"1C1E20 202325 F7F8FA B5BFC2 393E42 282B2E 323639 49DEAC 092B20 174B39 364744":"F4F6F7 EDF1F3 172126 56636B DCE3E6 FFFFFF F9FAFB 047956 FFFFFF D6EEE6 E6F4EF").Split();
   for(int i=0;i<names.Length;i++)colors[names[i]]=Hex(palette[i]);
+  colors["closeHover"]=Hex("C42B1C");
  }
  void Colors(){
   dark=IsDark();
@@ -114,14 +121,33 @@ sealed class SettingsWindow:Window {
   var list=new ComboBox{Width=width,Height=35,ItemsSource=options,SelectedIndex=index};
   list.SelectionChanged+=delegate{int i=list.SelectedIndex;if(i>=0)update(i);};return list;
  }
+ Button WindowButton(string glyph,Action action,bool close=false){
+  var button=new Button{Content=glyph,Width=46,Height=32,Padding=new Thickness(0),Margin=new Thickness(0,0,2,0),Background=Brushes.Transparent,BorderBrush=Brushes.Transparent,Foreground=B("ink"),FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),FontSize=11,Cursor=Cursors.Hand};
+  var template=new ControlTemplate(typeof(Button));
+  var frame=new FrameworkElementFactory(typeof(Border));frame.Name="frame";frame.SetValue(Border.CornerRadiusProperty,new CornerRadius(4));frame.SetValue(Border.BackgroundProperty,Brushes.Transparent);
+  var content=new FrameworkElementFactory(typeof(ContentPresenter));content.SetValue(ContentPresenter.ContentSourceProperty,"Content");content.SetValue(ContentPresenter.HorizontalAlignmentProperty,HorizontalAlignment.Center);content.SetValue(ContentPresenter.VerticalAlignmentProperty,VerticalAlignment.Center);frame.AppendChild(content);template.VisualTree=frame;
+  var hover=new Trigger{Property=IsMouseOverProperty,Value=true};hover.Setters.Add(new Setter(Border.BackgroundProperty,B(close?"closeHover":"hover"),"frame"));template.Triggers.Add(hover);
+  var pressed=new Trigger{Property=ButtonBase.IsPressedProperty,Value=true};pressed.Setters.Add(new Setter(Border.BackgroundProperty,B(close?"closeHover":"tint"),"frame"));template.Triggers.Add(pressed);
+  button.Template=template;button.Click+=delegate{action();};WindowChrome.SetIsHitTestVisibleInChrome(button,true);return button;
+ }
  void Build(){
   Colors();
   var root=new DockPanel{Background=B("base")};
+  var titleBar=new Border{Height=42,Background=B("base"),BorderBrush=B("line"),BorderThickness=new Thickness(0,0,0,1)};
+  var titleContent=new DockPanel{LastChildFill=true,Margin=new Thickness(16,0,0,0)};
+  var controls=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+  DockPanel.SetDock(controls,Dock.Right);titleContent.Children.Add(controls);
+  controls.Children.Add(WindowButton("\uE921",delegate{SystemCommands.MinimizeWindow(this);}));
+  maximizeButton=WindowButton(WindowState==WindowState.Maximized?"\uE923":"\uE922",delegate{WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;});controls.Children.Add(maximizeButton);
+  controls.Children.Add(WindowButton("\uE8BB",delegate{Close();},true));
+  var titleBrand=Line(new Image{Source=logo,Width=23,Height=23,Margin=new Thickness(0,0,9,0)},Text("Foxtran",14,"ink",true));
+  titleBrand.VerticalAlignment=VerticalAlignment.Center;titleContent.Children.Add(titleBrand);titleBar.Child=titleContent;
+  DockPanel.SetDock(titleBar,Dock.Top);root.Children.Add(titleBar);
   var rail=new DockPanel{Width=208,Background=B("rail")};
   Pin(root,rail,Dock.Left);
   var brand=Line(new Image{Source=logo,Width=36,Height=36,Margin=new Thickness(0,0,10,0)},Text("Foxtran",21,"ink",true));
   brand.Margin=new Thickness(20,25,0,31);Pin(rail,brand,Dock.Top);
-  var version=Text("Foxtran   •   0.4.10 Preview",12,"muted");version.Margin=new Thickness(23,0,0,22);Pin(rail,version,Dock.Bottom);
+  var version=Text("Foxtran   •   0.4.12",12,"muted");version.Margin=new Thickness(23,0,0,22);Pin(rail,version,Dock.Bottom);
   var nav=new StackPanel{Margin=new Thickness(11,0,11,0)};
   rail.Children.Add(nav);
   for(int i=0;i<pages.Length;i++){
@@ -167,7 +193,7 @@ break;
    case 3:Keys();break;
    case 4:Appearance();break;
    case 5:
-    Card("Foxtran 0.4.10 Preview","Dịch văn bản ngay trong ứng dụng Windows.|Translate text directly in Windows apps.",new Image{Width=56,Height=56,Source=logo});
+    Card("Foxtran 0.4.12","Dịch văn bản ngay trong ứng dụng Windows.|Translate text directly in Windows apps.",new Image{Width=56,Height=56,Source=logo});
     Card("Quyền riêng tư|Privacy","Đoạn bạn yêu cầu dịch được gửi tới nhà cung cấp đã chọn. Khóa API được mã hóa theo tài khoản Windows.|Text you request to translate goes to your selected provider. API keys are encrypted for your Windows account.",null);
 #if PREVIEW
     Card("Công nghệ|Technology","Windows x64   ·   WPF   ·   .NET Framework",null);
@@ -176,7 +202,7 @@ break;
 #endif
     break;
   }
-  Content=root;
+  Content=new Border{Background=B("base"),BorderBrush=B("accent"),BorderThickness=new Thickness(1),Child=root};
   if(c.Animations&&IsVisible)body.BeginAnimation(OpacityProperty,new DoubleAnimation(.5,1,TimeSpan.FromMilliseconds(140)));
  }
  static BitmapSource BitmapImageOf(System.Drawing.Bitmap bmp){

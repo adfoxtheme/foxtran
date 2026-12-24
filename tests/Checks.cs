@@ -11,6 +11,7 @@ class Checks {
    var draft=new JavaScriptSerializer().Deserialize<Config>("{\"Language\":\"English\",\"Model\":\"sample\",\"Shortcut\":\"Alt + Q\"}");
    Config saved=null;
    var settings=new SettingsWindow(draft,bubble,(copy,secret)=>saved=copy.Copy());
+   Check(settings.WindowStyle==System.Windows.WindowStyle.None&&settings.ResizeMode==System.Windows.ResizeMode.CanResize,"custom themed title bar with resize support");
    var flags=BindingFlags.NonPublic|BindingFlags.Instance;
    foreach(string lang in new[]{"en","vi"})foreach(string theme in new[]{"System","Dark","Light"})for(int page=0;page<6;page++){
     draft.Theme=theme;draft.Ui=lang;
@@ -38,8 +39,8 @@ class Checks {
    var modes=(System.Windows.Controls.Primitives.UniformGrid)panel.Children[0];
    ((System.Windows.Controls.Button)modes.Children[2]).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
    Check(draft.Theme=="Dark","switch dark mode");
-   var outer=(System.Windows.Controls.DockPanel)settings.Content;
-   var right=(System.Windows.Controls.DockPanel)outer.Children[1];
+   var outer=(System.Windows.Controls.DockPanel)((System.Windows.Controls.Border)settings.Content).Child;
+   var right=(System.Windows.Controls.DockPanel)outer.Children[2];
    var footer=(System.Windows.Controls.DockPanel)right.Children[1];
    ((System.Windows.Controls.Button)footer.Children[0]).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
    Check(saved!=null&&saved.Ui=="en"&&saved.Theme=="Dark"&&saved.Model=="sample"&&saved.Shortcut=="Alt + Q"&&saved.Language=="English","save preserves legacy data");
@@ -52,14 +53,14 @@ class Checks {
    Check(draft.Google && draft.Model=="sample","switch from AI to Google");
    draft.Ui="vi";draft.Model="";draft.BaseUrl="";
    typeof(SettingsWindow).GetMethod("Build",flags).Invoke(settings,null);
-   var screen=(System.Windows.Controls.DockPanel)settings.Content;
+   var screen=(System.Windows.Controls.DockPanel)((System.Windows.Controls.Border)settings.Content).Child;
    screen.Measure(new System.Windows.Size(866,590));screen.Arrange(new System.Windows.Rect(0,0,866,590));screen.UpdateLayout();
    var shot=new System.Windows.Media.Imaging.RenderTargetBitmap(866,590,96,96,System.Windows.Media.PixelFormats.Pbgra32);
    shot.Render(screen);
    var preview=new System.Windows.Media.Imaging.PngBitmapEncoder();
    preview.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(shot));
    using(var file=System.IO.File.Create("dist/Google.png"))preview.Save(file);
-   var controls=(System.Windows.Controls.DockPanel)((System.Windows.Controls.DockPanel)screen.Children[1]).Children[1];
+   var controls=(System.Windows.Controls.DockPanel)((System.Windows.Controls.DockPanel)screen.Children[2]).Children[1];
    ((System.Windows.Controls.Button)controls.Children[0]).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
    Check(saved.Google,"Google saves with no key, model or AI endpoint");
    var codes=new System.Collections.Generic.HashSet<string>();
@@ -158,6 +159,12 @@ class Checks {
   Check(gesture.Up(new System.Drawing.Point(80,20),300,wnd),"drag");
   gesture.Down(pt,350,wnd);
   Check(!gesture.Up(new System.Drawing.Point(11,11),390,wnd),"small mouse jitter");
+  gesture.Down(pt,450,wnd);
+  gesture.Up(new System.Drawing.Point(14,10),490,wnd);
+  Check(!gesture.LastWasDrag,"sub-threshold pointer movement suppressed");
+  gesture.Down(pt,550,wnd);
+  gesture.Up(new System.Drawing.Point(15,10),590,wnd);
+  Check(gesture.LastWasDrag,"selection drag threshold");
   Check(Gesture.Keyboard(65,true,false)&&Gesture.Keyboard(39,false,true)&&!Gesture.Keyboard(65,false,false),"selection keys");
   using(var b=new Bubble(System.Drawing.SystemIcons.Application))
   using(var frame=b.Frame()){
@@ -241,7 +248,7 @@ class Checks {
       if(drag==3)System.Threading.Thread.Sleep(95);
       var watch=System.Diagnostics.Stopwatch.StartNew();
       while(watch.ElapsedMilliseconds<250){Application.DoEvents();System.Threading.Thread.Sleep(5);}
-      Check(drag==0?!green.Visible&&!orange.Visible:green.Visible&&orange.Visible,"mouse event to two overlays "+drag);
+      Check(drag==0||drag==4?!green.Visible&&!orange.Visible:green.Visible&&orange.Visible,"mouse event to two overlays "+drag);
       hide.Invoke(app,null);
      }
     }finally{System.Runtime.InteropServices.Marshal.FreeHGlobal(data);}

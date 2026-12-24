@@ -65,23 +65,17 @@ class Config {
   if(Google)return GoogleTranslation.Translate(this,text);
   var js=new JavaScriptSerializer();
   Uri url=Url();
+  var body=new { model=Model,messages=new[]{
+   new {role="system",content=Instructions()},
+   new {role="user",content=text}
+  }};
 #if PREVIEW
-  var req=(HttpWebRequest)WebRequest.Create(url);
-  req.Method="POST";req.ContentType="application/json";req.AllowAutoRedirect=false;req.Timeout=req.ReadWriteTimeout=40000;
-  if(key!="")req.Headers["Authorization"]="Bearer "+key;
-  var body=Encoding.UTF8.GetBytes(js.Serialize(new { model=Model,messages=new[]{
-    new {role="system",content=Instructions()},
-    new {role="user",content=text}
-  }}));
-  using(var stream=req.GetRequestStream())stream.Write(body,0,body.Length);
-  using(var res=req.GetResponse())
-  using(var reader=new StreamReader(res.GetResponseStream())){
-   var data=js.Deserialize<Reply>(reader.ReadToEnd());
-   if(data==null||data.choices==null||data.choices.Length==0||data.choices[0].message==null||String.IsNullOrWhiteSpace(data.choices[0].message.content))throw new Exception(T("API không trả về bản dịch.","No translation returned."));
-   return data.choices[0].message.content;
-  }
+  return TranslateHttp(url,key,js,body);
 #else
-  var ptr=fox_translate(Encoding.UTF8.GetBytes(js.Serialize(new {baseUrl=BaseUrl,model=Model,language=Language,instructions=Instructions(),text=text,key=key})+"\0"));
+  IntPtr ptr;
+  try{ptr=fox_translate(Encoding.UTF8.GetBytes(js.Serialize(new {baseUrl=BaseUrl,model=Model,language=Language,instructions=Instructions(),text=text,key=key})+"\0"));}
+  catch(DllNotFoundException){return TranslateHttp(url,key,js,body);}
+  catch(BadImageFormatException){return TranslateHttp(url,key,js,body);}
   if(ptr==IntPtr.Zero)throw new Exception("Rust core error");
   try{
    int n=0;while(Marshal.ReadByte(ptr,n)!=0)n++;
@@ -91,6 +85,19 @@ class Config {
    return response["result"];
   }finally{fox_free(ptr);}
 #endif
+ }
+ static string TranslateHttp(Uri url,string key,JavaScriptSerializer js,object body){
+  var req=(HttpWebRequest)WebRequest.Create(url);
+  req.Method="POST";req.ContentType="application/json";req.AllowAutoRedirect=false;req.Timeout=req.ReadWriteTimeout=40000;
+  if(key!="")req.Headers["Authorization"]="Bearer "+key;
+  var bytes=Encoding.UTF8.GetBytes(js.Serialize(body));
+  using(var stream=req.GetRequestStream())stream.Write(bytes,0,bytes.Length);
+  using(var res=req.GetResponse())
+  using(var reader=new StreamReader(res.GetResponseStream())){
+   var data=js.Deserialize<Reply>(reader.ReadToEnd());
+   if(data==null||data.choices==null||data.choices.Length==0||data.choices[0].message==null||String.IsNullOrWhiteSpace(data.choices[0].message.content))throw new Exception("No translation returned.");
+   return data.choices[0].message.content;
+  }
  }
  public class Reply {public Choice[] choices{get;set;}}
  public class Choice {public Message message{get;set;}}

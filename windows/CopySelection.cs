@@ -76,8 +76,11 @@ static class CopySelection {
    var state=e.Current;
    if(state.IsPassword||!state.IsEnabled||state.ProcessId==Process.GetCurrentProcess().Id)return false;
    if(IsTelegram(window))return true;
-   var type=state.ControlType;
-   return type==ControlType.Document||type==ControlType.Edit||type==ControlType.Text||type==ControlType.Pane||type==ControlType.Custom;
+   object pattern;
+   if(e.TryGetCurrentPattern(ValuePattern.Pattern,out pattern)&&!((ValuePattern)pattern).Current.IsReadOnly)return true;
+   // Keep the fallback narrow: generic Document/Text/Pane focus also occurs
+   // after ordinary clicks when there is no selected text.
+   return state.ControlType==ControlType.Edit;
   }catch(ElementNotAvailableException){return true;}
   catch{return false;}
  }

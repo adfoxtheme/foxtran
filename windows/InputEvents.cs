@@ -7,6 +7,7 @@ using System.Threading;
 sealed class Gesture {
  Point start,last;
  bool pressed,repeat,prior;
+ public bool LastWasDrag{get;private set;}
  int stamp;
  IntPtr window;
  public void Reset(){pressed=prior=false;}
@@ -17,9 +18,13 @@ sealed class Gesture {
   pressed=true;start=p;window=target;prior=false;
  }
  public bool Up(Point p,int time,IntPtr target){
+  LastWasDrag=false;
   if(!pressed)return false;
   pressed=false;
-  bool dragged=Math.Abs(p.X-start.X)>=2||Math.Abs(p.Y-start.Y)>=2;
+  // Ignore small pointer jitter and click movement. This is close to the
+  // Windows drag threshold and prevents ordinary clicks from probing UIA.
+  bool dragged=Math.Abs(p.X-start.X)>=5||Math.Abs(p.Y-start.Y)>=5;
+  LastWasDrag=dragged;
   prior=!dragged;last=p;stamp=time;window=target;
   return dragged||repeat;
  }
@@ -53,6 +58,7 @@ sealed class InputEvents:IDisposable {
  readonly Gesture gesture=new Gesture();
  public Point? ReleasePoint{get;private set;}
  public Point? PressPoint{get;private set;}
+ public bool DragSelection{get;private set;}
  readonly Func<Point,bool> inside;
  readonly Action<bool> change;
  public InputEvents(Func<Point,bool> inside,Action<bool> change,Control target=null){
@@ -110,7 +116,8 @@ sealed class InputEvents:IDisposable {
   }else if(m==514){
    if(gesture.Up(p,time,Native.GetForegroundWindow())){
     ReleasePoint=p;
-    try{change(true);}finally{ReleasePoint=null;}
+    DragSelection=gesture.LastWasDrag;
+    try{change(true);}finally{ReleasePoint=null;DragSelection=false;}
    }
    PressPoint=null;
   }else{gesture.Reset();PressPoint=null;change(false);}

@@ -44,7 +44,7 @@ class Fox:Form {
    if(Register(cfg.ReadShortcut,2)){readId=2;registeredRead=cfg.ReadShortcut;}
    if(hotId==0||readId==0)Notify(cfg.T("Phím tắt đã được dùng. Mở Phím tắt để đổi.","Shortcut unavailable. Choose a different hotkey."));
   }
-  var hwnd=Handle;inputs=new InputEvents(p=>(bubble.Visible&&bubble.Bounds.Contains(p))||(reader.Visible&&reader.Bounds.Contains(p)),OnInput,this);
+  var hwnd=Handle;inputs=new InputEvents(p=>(bubble.Visible&&bubble.Bounds.Contains(p))||(reader.Visible&&reader.Bounds.Contains(p)),candidate=>OnInput(candidate),this);
   if(!inputs.Active)Notify(cfg.T("Hãy dùng phím tắt.","Use the keyboard shortcut."));
   timer.Tick+=Tick;pointerWatch.Tick+=WatchPointer;pointerWatch.Enabled=cfg.AnyIcon&&!diagnostic;
  }
@@ -199,10 +199,10 @@ class Fox:Form {
   }else if(dragging){
    dragging=false;
    var p=Cursor.Position;
-   if((uint)(Environment.TickCount-lastCandidate)>180&&(Math.Abs(dragStart.X-p.X)>=4||Math.Abs(dragStart.Y-p.Y)>=4))OnInput(true);
+   if((uint)(Environment.TickCount-lastCandidate)>180&&(Math.Abs(dragStart.X-p.X)>=5||Math.Abs(dragStart.Y-p.Y)>=5))OnInput(true,true);
   }
  }
- void OnInput(bool candidate){
+ void OnInput(bool candidate,bool mouseDrag=false){
   if(exiting||busy||!cfg.AnyIcon)return;
   if(candidate){lastCandidate=Environment.TickCount;dragging=false;}
   int ticket=++generation;
@@ -211,12 +211,12 @@ class Fox:Form {
   Point at=inputs!=null&&inputs.ReleasePoint.HasValue?inputs.ReleasePoint.Value:Cursor.Position;
   Point? start=inputs!=null&&inputs.ReleasePoint.HasValue?inputs.PressPoint:null;
   if(selected!=null){selected=null;bubble.Hide();reader.Hide();timer.Stop();}
-  if(candidate)CheckSelection(ticket,win,at,start);
+  if(candidate)CheckSelection(ticket,win,at,start,mouseDrag||(inputs!=null&&inputs.DragSelection));
  }
  bool Current(int ticket,IntPtr win){
   return !busy&&!exiting&&cfg.AnyIcon&&ticket==generation&&win==Native.GetForegroundWindow()&&!Native.Down(1);
  }
- async void CheckSelection(int ticket,IntPtr win,Point at,Point? start){
+ async void CheckSelection(int ticket,IntPtr win,Point at,Point? start,bool mouseDrag){
 
   bool allow=cfg.ShowRead;
   Point probe=at;
@@ -230,7 +230,10 @@ class Fox:Form {
    var snapshot=await SelectionProbe.Run(()=>probeSelection(allow,probe));
    if(!Current(ticket,win))return;
    if(snapshot==null||snapshot.Window!=win){
-    if(allow&&attempt>=1){
+    // A focused text surface alone is not proof of a selection. Use the
+    // compatibility fallback only after an actual mouse selection gesture;
+    // keyboard selection must be confirmed by Selection.Read above.
+    if(allow&&attempt>=1&&mouseDrag&&start.HasValue){
      bool safe=await SelectionProbe.Check(()=>CopySelection.CanOffer(win));
      if(!Current(ticket,win))return;
      if(safe){

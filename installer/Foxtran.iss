@@ -1,10 +1,14 @@
-#define FoxtranVersion "0.4.11"
+#define FoxtranVersion "0.4.12"
 
 [Setup]
 AppId={{fe9ae05c-0759-4b73-8623-d174f300c860}}
 AppName=Foxtran
 AppVersion={#FoxtranVersion}
 AppPublisher=adfoxtheme
+VersionInfoVersion={#FoxtranVersion}
+VersionInfoCompany=adfoxtheme
+VersionInfoProductName=Foxtran
+VersionInfoProductVersion={#FoxtranVersion}
 DefaultDirName={autopf}\Foxtran
 DefaultGroupName=Foxtran
 DisableProgramGroupPage=yes
@@ -24,7 +28,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 
 [Files]
 Source: "..\dist\Foxtran.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\foxtran_core.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\foxtran_core.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{autoprograms}\Foxtran"; Filename: "{app}\Foxtran.exe"; WorkingDir: "{app}"
