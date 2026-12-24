@@ -39,6 +39,13 @@ Compatibility depends on what each source application exposes through Windows ac
 
 `Partial` means the generic accessibility path may work, but the named application has not been validated end-to-end. Foxtran does not use OCR, DLL injection, process injection, or kernel drivers. It does not request administrator access or claim to work in Secure Desktop, password controls, elevated windows, games, or every custom-rendered application.
 
+## Download and install
+
+On each push to `main`, GitHub Actions builds a Windows x64 setup program. Download `Foxtran-Setup.exe` from the workflow run's **Artifacts** section. Version tags such as `v0.4.10` also publish the installer under the repository's **Releases** page.
+
+Run the setup program and follow the wizard. The default location is `C:\Program Files\Foxtran`. You can choose whether to create a desktop shortcut, and the final wizard page offers to launch Foxtran. The installer also creates a Start menu shortcut.
+
+To build the installer locally, run `build.cmd`, install Inno Setup 6, and compile `installer\Foxtran.iss` with `ISCC.exe`.
 ## Build on Windows x64
 
 Requirements: Windows, the .NET Framework 4.8 developer/compiler tools, Rust stable with the MSVC target, and the Visual Studio C++ Build Tools/Windows SDK needed by Cargo dependencies.
@@ -81,4 +88,5 @@ These projects were reviewed for public design and implementation guidance. Foxt
 - [OpenTranslate](https://github.com/nanof/OpenTranslate) — clipboard translation and editable versus read-only workflow. PolyForm Noncommercial License 1.0.0 (the repository's current README); do not reuse its code for commercial use without a separate license.
 
 Each project keeps its own license and attribution requirements. Since Foxtran only uses them as references and includes no code from them, their licenses do not apply to Foxtran's implementation.
+
 
