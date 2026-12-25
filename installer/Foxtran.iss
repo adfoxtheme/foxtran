@@ -1,4 +1,4 @@
-#define FoxtranVersion "0.4.14"
+#define FoxtranVersion "0.4.15"
 
 [Setup]
 AppId={{fe9ae05c-0759-4b73-8623-d174f300c860}}

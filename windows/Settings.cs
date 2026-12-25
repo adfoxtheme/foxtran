@@ -21,6 +21,7 @@ sealed class SettingsWindow:Window {
  readonly string[] models={"gpt-4o-mini","gemini-2.5-flash","deepseek-chat","openai/gpt-4o-mini","llama-3.3-70b-versatile","qwen2.5","local-model",""};
 
  readonly Config c;
+ Config persisted;
  readonly Bubble bubble;
  readonly Action<Config,string> store;
  readonly ResourceDictionary templates;
@@ -36,7 +37,7 @@ sealed class SettingsWindow:Window {
  BitmapSource logo;
  [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  public SettingsWindow(Config config,Bubble b,Action<Config,string> save){
-  c=config;bubble=b;store=save;
+  c=config;persisted=config.Copy();bubble=b;store=save;
   try{token=c.Key();}catch{token="";invalidSecret=true;}
   Title="Foxtran";Width=884;Height=632;MinWidth=710;MinHeight=460;
   WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.CanResize;
@@ -119,11 +120,25 @@ sealed class SettingsWindow:Window {
   row.Children.Add(labels);var card=Box(row);card.MinHeight=66;card.Margin=new Thickness(0,0,0,9);body.Children.Add(card);
  }
  void Switch(string name,string note,bool value,Action<bool> update,bool enabled=true){
-  var check=new CheckBox{IsChecked=value,IsEnabled=enabled};check.Click+=delegate{update(check.IsChecked==true);};Card(name,note,check);
+  var check=new CheckBox{IsChecked=value,IsEnabled=enabled};check.Click+=delegate{update(check.IsChecked==true);AutoSave();};Card(name,note,check);
  }
- ComboBox Choose(string[] options,int index,Action<int> update,int width=220){
+ ComboBox Choose(string[] options,int index,Action<int> update,int width=220,bool providerChange=false){
   var list=new ComboBox{Width=width,Height=35,ItemsSource=options,SelectedIndex=index};
-  list.SelectionChanged+=delegate{int i=list.SelectedIndex;if(i>=0)update(i);};return list;
+  list.SelectionChanged+=delegate{int i=list.SelectedIndex;if(i>=0){update(i);AutoSave(providerChange);}};return list;
+ }
+ void AutoSave(bool providerChange=false){
+  try{
+   var draft=c.Copy();
+   // Text fields are manual-save only; auto-saving another control keeps their last saved values.
+   if(providerChange)draft.Secret="";
+   else{draft.BaseUrl=persisted.BaseUrl;draft.Model=persisted.Model;draft.Secret=persisted.Secret;}
+   draft.SmartProofreadPrompt=persisted.SmartProofreadPrompt;
+   draft.SmartRewritePrompt=persisted.SmartRewritePrompt;
+   draft.SmartParagraphPrompt=persisted.SmartParagraphPrompt;
+   store(draft,providerChange?"":null);
+   persisted=draft.Copy();
+   status.Text=L("Đã tự lưu thay đổi.|Changes saved automatically.");
+  }catch(Exception ex){status.Text=c.Error(ex);}
  }
  Button WindowButton(string glyph,Action action,bool close=false){
   var button=new Button{Content=glyph,Width=46,Height=32,Padding=new Thickness(0),Margin=new Thickness(0,0,2,0),Background=Brushes.Transparent,BorderBrush=Brushes.Transparent,Foreground=B("ink"),FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),FontSize=11,Cursor=Cursors.Hand};
@@ -151,7 +166,7 @@ sealed class SettingsWindow:Window {
   Pin(root,rail,Dock.Left);
   var brand=Line(new Image{Source=logo,Width=36,Height=36,Margin=new Thickness(0,0,10,0)},Text("Foxtran",21,"ink",true));
   brand.Margin=new Thickness(20,25,0,31);Pin(rail,brand,Dock.Top);
-  var version=Text("Foxtran   •   0.4.14",12,"muted");version.Margin=new Thickness(23,0,0,22);Pin(rail,version,Dock.Bottom);
+  var version=Text("Foxtran   •   0.4.15",12,"muted");version.Margin=new Thickness(23,0,0,22);Pin(rail,version,Dock.Bottom);
   var nav=new StackPanel{Margin=new Thickness(11,0,11,0)};
   rail.Children.Add(nav);
   for(int i=0;i<pages.Length;i++){
@@ -176,6 +191,7 @@ sealed class SettingsWindow:Window {
     if(!c.Google&&invalidSecret)throw new Exception(L("Nhập lại khóa API.|Re-enter your API key."));
     if(!c.Google&&String.IsNullOrWhiteSpace(c.Model))throw new Exception(L("Nhập model AI.|Enter a model."));
     if(!c.Google)c.Url();store(c,invalidSecret?null:token);status.Text=L("Đã lưu cài đặt.|Settings saved.");
+    persisted=c.Copy();
    }catch(Exception ex){status.Text=c.Error(ex);}
   },true);
   save.MinWidth=144;save.Height=38;Pin(footer,save,Dock.Right);
@@ -198,7 +214,7 @@ break;
    case 4:Keys();break;
    case 5:Appearance();break;
    case 6:
-    Card("Foxtran 0.4.14","Dịch văn bản ngay trong ứng dụng Windows.|Translate text directly in Windows apps.",new Image{Width=56,Height=56,Source=logo});
+    Card("Foxtran 0.4.15","Dịch văn bản ngay trong ứng dụng Windows.|Translate text directly in Windows apps.",new Image{Width=56,Height=56,Source=logo});
     var author=ButtonOf(L("Mở Facebook|Open Facebook"),delegate{
      try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo{FileName="https://www.facebook.com/adfoxtheme/",UseShellExecute=true});}
      catch{status.Text=L("Không mở được trang Facebook.|Could not open the Facebook page.");}
@@ -237,7 +253,7 @@ break;
   var entries=LanguageChoice.All.Select(Locale).OrderBy(e=>e.Label,StringComparer.Create(new System.Globalization.CultureInfo(c.T("vi-VN","en-US")),true)).ToArray();
   var list=new ComboBox{Height=36,Width=242,ItemsSource=entries,ItemTemplate=(DataTemplate)templates["flag"],SelectedValuePath="Target",SelectedValue=c.Language};
   TextSearch.SetTextPath(list,"Label");
-  list.SelectionChanged+=delegate{var chosen=list.SelectedItem as Entry;if(chosen!=null)c.Language=chosen.Target;};
+  list.SelectionChanged+=delegate{var chosen=list.SelectedItem as Entry;if(chosen!=null){c.Language=chosen.Target;AutoSave();}};
   Card("Dịch sang|Translate to","Tự phát hiện ngôn ngữ nguồn.|Source language detected automatically.",list);
   if(c.Google){Card("Google Dịch|Google Translate","Ngôn ngữ nguồn được nhận diện tự động. Các tùy chọn định dạng chỉ áp dụng khi dịch bằng AI.|Source language is detected automatically. Formatting preferences apply to AI translation only.",null);return;}
   Switch("Giữ nguyên xuống dòng|Preserve line breaks","",c.Lines,v=>c.Lines=v);
@@ -288,7 +304,7 @@ break;
    var label=Text(google?"Google Dịch|Google Translate":"Dịch bằng AI|AI translation",14,google==c.Google?"accent":"ink",true);
    label.Margin=new Thickness(10,0,0,0);
    var btn=ButtonOf(Line(Symbol(google?"\uE775":"\uE950",google==c.Google?"accent":"muted"),label),delegate{
-    if(!testing&&google!=c.Google){c.Google=google;Build();}
+    if(!testing&&google!=c.Google){c.Google=google;Build();AutoSave();}
    });
    btn.Height=44;btn.Margin=new Thickness(0,0,4,0);
    if(google==c.Google){btn.Background=B("tint");btn.BorderBrush=B("accent");}
@@ -309,7 +325,7 @@ break;
   Card("Nhà cung cấp|Provider","",Choose(providers,idx<0?7:idx,i=>{
    if(c.BaseUrl!=urls[i])token="";
    c.BaseUrl=urls[i];c.Model=models[i];invalidSecret=false;Build();
-  },267));
+  },267,true));
   var model=new TextBox{Text=c.Model,CaretBrush=B("ink")};model.TextChanged+=delegate{c.Model=model.Text.Trim();};
   Card("Mô hình|Model","",Input(model));
   var endpoint=new TextBox{Text=c.BaseUrl,CaretBrush=B("ink")};
@@ -380,7 +396,7 @@ break;
    var stack=new StackPanel();stack.Children.Add(preview);
    var title=Text((active?"✓  ":"")+theme,14,active?"accent":"ink",true);
    title.HorizontalAlignment=HorizontalAlignment.Center;title.Margin=new Thickness(0,7,0,0);stack.Children.Add(title);
-   var tile=ButtonOf(stack,delegate{c.Theme=theme;Build();});tile.Padding=new Thickness(3,11,3,8);
+   var tile=ButtonOf(stack,delegate{c.Theme=theme;Build();AutoSave();});tile.Padding=new Thickness(3,11,3,8);
    tile.Margin=new Thickness(0,0,6,0);
    if(active){tile.Background=B("tint");tile.BorderBrush=B("accent");}
    choices.Children.Add(tile);
@@ -389,7 +405,7 @@ break;
   var options=new[]{Locale(LanguageChoice.All.First(l=>l.Code=="vn")),Locale(LanguageChoice.All.First(l=>l.Code=="gb"))};
   options[0].Label="Tiếng Việt";options[1].Label="English";
   var langs=new ComboBox{Width=190,Height=35,ItemsSource=options,ItemTemplate=(DataTemplate)templates["flag"],SelectedIndex=c.Ui=="en"?1:0};
-  langs.SelectionChanged+=delegate{if(langs.SelectedIndex>=0){c.Ui=langs.SelectedIndex==1?"en":"vi";Build();}};
+  langs.SelectionChanged+=delegate{if(langs.SelectedIndex>=0){c.Ui=langs.SelectedIndex==1?"en":"vi";Build();AutoSave();}};
   Card("Ngôn ngữ hiển thị|Display language","Không đổi ngôn ngữ bản dịch.|Does not change the target language.",langs);
   int[] sizes={28,34,40};
   var img=new Image{Margin=new Thickness(0,0,14,0),VerticalAlignment=VerticalAlignment.Center};
