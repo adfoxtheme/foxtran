@@ -4,17 +4,20 @@
 
 ## Screenshots
 
-The screenshots below show Foxtran's settings interface in dark and light themes, along with translation provider settings. Some screenshots show Vietnamese UI labels from an earlier preview build; the app also supports English.
+These screenshots show Foxtran's settings interface in English. They cover the main settings, translation provider, translation preferences, smart editing, hotkeys, and appearance.
 
-| Dark theme: general settings | Dark theme: translation settings |
+| General settings | Translation engine |
 | --- | --- |
-| ![General settings in dark theme](assets/screenshots/Dark0.png) | ![Translation settings in dark theme](assets/screenshots/Dark2.png) |
+| ![General settings](assets/screenshots/general-settings.png) | ![Translation engine](assets/screenshots/translation-engine.png) |
 
-| Light theme: general settings | Translation provider settings |
+| Translation settings | Smart editing |
 | --- | --- |
-| ![General settings in light theme](assets/screenshots/Light0.png) | ![Google Translate settings](assets/screenshots/Google.png) |
+| ![Translation settings](assets/screenshots/translation-settings.png) | ![Smart editing](assets/screenshots/smart-editing.png) |
 
-![Appearance settings](assets/screenshots/Light4.png)
+| Hotkeys | Appearance |
+| --- | --- |
+| ![Hotkeys](assets/screenshots/hotkeys.png) | ![Appearance settings](assets/screenshots/appearance.png) |
+
 ## Current capabilities
 
 - Detects mouse drag, double-click, triple-click, and common keyboard selection gestures. A WinEvent selection hook also signals accessibility selection changes, including keyboard-driven changes.
@@ -88,4 +91,3 @@ These projects were reviewed for public design and implementation guidance. Foxt
 - [OpenTranslate](https://github.com/nanof/OpenTranslate) — clipboard translation and editable versus read-only workflow. PolyForm Noncommercial License 1.0.0 (the repository's current README); do not reuse its code for commercial use without a separate license.
 
 Each project keeps its own license and attribution requirements. Since Foxtran only uses them as references and includes no code from them, their licenses do not apply to Foxtran's implementation.
-
