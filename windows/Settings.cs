@@ -151,7 +151,7 @@ sealed class SettingsWindow:Window {
   Pin(root,rail,Dock.Left);
   var brand=Line(new Image{Source=logo,Width=36,Height=36,Margin=new Thickness(0,0,10,0)},Text("Foxtran",21,"ink",true));
   brand.Margin=new Thickness(20,25,0,31);Pin(rail,brand,Dock.Top);
-  var version=Text("Foxtran   •   0.4.13",12,"muted");version.Margin=new Thickness(23,0,0,22);Pin(rail,version,Dock.Bottom);
+  var version=Text("Foxtran   •   0.4.14",12,"muted");version.Margin=new Thickness(23,0,0,22);Pin(rail,version,Dock.Bottom);
   var nav=new StackPanel{Margin=new Thickness(11,0,11,0)};
   rail.Children.Add(nav);
   for(int i=0;i<pages.Length;i++){
@@ -198,7 +198,7 @@ break;
    case 4:Keys();break;
    case 5:Appearance();break;
    case 6:
-    Card("Foxtran 0.4.13","Dịch văn bản ngay trong ứng dụng Windows.|Translate text directly in Windows apps.",new Image{Width=56,Height=56,Source=logo});
+    Card("Foxtran 0.4.14","Dịch văn bản ngay trong ứng dụng Windows.|Translate text directly in Windows apps.",new Image{Width=56,Height=56,Source=logo});
     var author=ButtonOf(L("Mở Facebook|Open Facebook"),delegate{
      try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo{FileName="https://www.facebook.com/adfoxtheme/",UseShellExecute=true});}
      catch{status.Text=L("Không mở được trang Facebook.|Could not open the Facebook page.");}
@@ -340,7 +340,7 @@ break;
    var voices=new[]{"Natural","Professional","Friendly","Formal","Concise"};
    var voiceLabels=new[]{L("Tự nhiên|Natural"),L("Chuyên nghiệp|Professional"),L("Thân thiện|Friendly"),L("Trang trọng|Formal"),L("Súc tích|Concise")};
    int voiceIndex=Array.IndexOf(voices,c.SmartVoice);if(voiceIndex<0)voiceIndex=0;
-   var prompt=new TextBox{Text=c.SmartPrompt(),AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Height=180,CaretBrush=B("ink"),Foreground=B("ink"),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(6),HorizontalAlignment=HorizontalAlignment.Stretch};
+   var prompt=new TextBox{Style=(Style)templates["ReadingArea"],Text=c.SmartPrompt(),AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Height=180,CaretBrush=B("ink"),Foreground=B("ink"),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(6),HorizontalAlignment=HorizontalAlignment.Stretch};
    var promptFrame=Box(prompt,"field",7,6);promptFrame.HorizontalAlignment=HorizontalAlignment.Stretch;promptFrame.Margin=new Thickness(0,8,0,10);
    bool syncing=false;
    Action refreshPrompt=delegate{syncing=true;prompt.Text=c.SmartPrompt();prompt.CaretIndex=0;syncing=false;};
