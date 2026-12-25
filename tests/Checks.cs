@@ -40,6 +40,7 @@ class Checks {
    draft.Ui="vi";
    typeof(SettingsWindow).GetField("page",flags).SetValue(settings,5);
    typeof(SettingsWindow).GetMethod("Build",flags).Invoke(settings,null);
+   var panel=(System.Windows.Controls.StackPanel)typeof(SettingsWindow).GetField("body",flags).GetValue(settings);
    var languages=FindNamed<System.Windows.Controls.ComboBox>(settings,"Ng\u00F4n ng\u1EEF hi\u1EC3n th\u1ECB");
    Check(languages!=null,"find display language by automation name");
    languages.SelectedIndex=1;
