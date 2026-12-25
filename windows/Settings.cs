@@ -24,9 +24,9 @@ sealed class SettingsWindow:Window {
  readonly Bubble bubble;
  readonly Action<Config,string> store;
  readonly ResourceDictionary templates;
- readonly string[] icons={"\uE80F","\uE950","\uE775","\uE765","\uE790","\uE946"};
- readonly string[] hints={"Tùy chỉnh cách Foxtran hoạt động trên Windows.|Choose how Foxtran runs on Windows.","Kết nối dịch vụ dịch thuật của bạn.|Connect your translation service.","Chọn ngôn ngữ và định dạng bản dịch.|Choose a language and translation preferences.","Dịch và thay thế văn bản đang chọn.|Translate and replace selected text.","Tùy chỉnh màu sắc, ngôn ngữ và nút dịch.|Customize the theme, display language and translation button.","Thông tin ứng dụng và quyền riêng tư.|Application details and privacy."};
- readonly string[] pages={"Tổng quan|General","Công cụ dịch|Translation engine","Dịch thuật|Translation","Phím tắt|Hotkeys","Giao diện|Appearance","Giới thiệu|About"};
+ readonly string[] icons={"\uE80F","\uE950","\uE775","\uE70F","\uE765","\uE790","\uE946"};
+ readonly string[] hints={"Tùy chỉnh cách Foxtran hoạt động trên Windows.|Choose how Foxtran runs on Windows.","Kết nối dịch vụ dịch thuật của bạn.|Connect your translation service.","Chọn ngôn ngữ và định dạng bản dịch.|Choose a language and translation preferences.","Tùy chỉnh cách AI biên tập nội dung được chọn.|Choose how AI rewrites selected text.","Dịch và thay thế văn bản đang chọn.|Translate and replace selected text.","Tùy chỉnh màu sắc, ngôn ngữ và nút dịch.|Customize the theme, display language and translation button.","Thông tin ứng dụng và quyền riêng tư.|Application details and privacy."};
+ readonly string[] pages={"Tổng quan|General","Công cụ dịch|Translation engine","Dịch thuật|Translation","Dịch thông minh|Smart editing","Phím tắt|Hotkeys","Giao diện|Appearance","Giới thiệu|About"};
  string token;
  bool dark,testing,invalidSecret;
  int page;
@@ -58,6 +58,10 @@ sealed class SettingsWindow:Window {
  }
  void Changed(object sender,UserPreferenceChangedEventArgs e){
   Dispatcher.BeginInvoke((Action)delegate{if(IsVisible&&c.Theme=="System"&&dark!=IsDark())Build();});
+ }
+ public void SyncSmartEdit(bool enabled){
+  c.SmartEdit=enabled;
+  if(IsVisible&&(page==3||page==4))Build();
  }
  void TitleBar(){
   var h=new WindowInteropHelper(this).Handle;if(h==IntPtr.Zero)return;
@@ -114,8 +118,8 @@ sealed class SettingsWindow:Window {
   if(sub!=""){var detail=Text(sub,12.5,"muted");detail.Margin=new Thickness(0,3,0,0);labels.Children.Add(detail);}
   row.Children.Add(labels);var card=Box(row);card.MinHeight=66;card.Margin=new Thickness(0,0,0,9);body.Children.Add(card);
  }
- void Switch(string name,string note,bool value,Action<bool> update){
-  var check=new CheckBox{IsChecked=value};check.Click+=delegate{update(check.IsChecked==true);};Card(name,note,check);
+ void Switch(string name,string note,bool value,Action<bool> update,bool enabled=true){
+  var check=new CheckBox{IsChecked=value,IsEnabled=enabled};check.Click+=delegate{update(check.IsChecked==true);};Card(name,note,check);
  }
  ComboBox Choose(string[] options,int index,Action<int> update,int width=220){
   var list=new ComboBox{Width=width,Height=35,ItemsSource=options,SelectedIndex=index};
@@ -147,7 +151,7 @@ sealed class SettingsWindow:Window {
   Pin(root,rail,Dock.Left);
   var brand=Line(new Image{Source=logo,Width=36,Height=36,Margin=new Thickness(0,0,10,0)},Text("Foxtran",21,"ink",true));
   brand.Margin=new Thickness(20,25,0,31);Pin(rail,brand,Dock.Top);
-  var version=Text("Foxtran   •   0.4.12",12,"muted");version.Margin=new Thickness(23,0,0,22);Pin(rail,version,Dock.Bottom);
+  var version=Text("Foxtran   •   0.4.13",12,"muted");version.Margin=new Thickness(23,0,0,22);Pin(rail,version,Dock.Bottom);
   var nav=new StackPanel{Margin=new Thickness(11,0,11,0)};
   rail.Children.Add(nav);
   for(int i=0;i<pages.Length;i++){
@@ -168,7 +172,7 @@ sealed class SettingsWindow:Window {
   var footer=new DockPanel{Margin=new Thickness(0,13,0,17)};
   var save=ButtonOf(L("Lưu thay đổi|Save changes"),delegate{
    try{
-    if(c.Shortcut==c.ReadShortcut)throw new Exception(L("Chọn hai tổ hợp phím khác nhau.|Choose two different shortcuts."));
+    if(c.Shortcut==c.ReadShortcut||c.Shortcut==c.SmartEditShortcut||c.ReadShortcut==c.SmartEditShortcut)throw new Exception(L("Chọn ba tổ hợp phím khác nhau.|Choose three different shortcuts."));
     if(!c.Google&&invalidSecret)throw new Exception(L("Nhập lại khóa API.|Re-enter your API key."));
     if(!c.Google&&String.IsNullOrWhiteSpace(c.Model))throw new Exception(L("Nhập model AI.|Enter a model."));
     if(!c.Google)c.Url();store(c,invalidSecret?null:token);status.Text=L("Đã lưu cài đặt.|Settings saved.");
@@ -190,10 +194,16 @@ sealed class SettingsWindow:Window {
 break;
    case 1:Providers();break;
    case 2:Translation();break;
-   case 3:Keys();break;
-   case 4:Appearance();break;
-   case 5:
-    Card("Foxtran 0.4.12","Dịch văn bản ngay trong ứng dụng Windows.|Translate text directly in Windows apps.",new Image{Width=56,Height=56,Source=logo});
+   case 3:SmartEditing();break;
+   case 4:Keys();break;
+   case 5:Appearance();break;
+   case 6:
+    Card("Foxtran 0.4.13","Dịch văn bản ngay trong ứng dụng Windows.|Translate text directly in Windows apps.",new Image{Width=56,Height=56,Source=logo});
+    var author=ButtonOf(L("Mở Facebook|Open Facebook"),delegate{
+     try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo{FileName="https://www.facebook.com/adfoxtheme/",UseShellExecute=true});}
+     catch{status.Text=L("Không mở được trang Facebook.|Could not open the Facebook page.");}
+    });
+    Card("Tác giả|Author","Foxtheme",author);
     Card("Quyền riêng tư|Privacy","Đoạn bạn yêu cầu dịch được gửi tới nhà cung cấp đã chọn. Khóa API được mã hóa theo tài khoản Windows.|Text you request to translate goes to your selected provider. API keys are encrypted for your Windows account.",null);
 #if PREVIEW
     Card("Công nghệ|Technology","Windows x64   ·   WPF   ·   .NET Framework",null);
@@ -235,9 +245,24 @@ break;
   Switch("Giữ nguyên mã nguồn|Preserve code","",c.Code,v=>c.Code=v);
   body.Children.Add(Text("Các tùy chọn định dạng được gửi dưới dạng hướng dẫn cho AI.|Formatting preferences are sent as instructions to the AI.",12,"muted"));
  }
- void Keys(){
-  ShortcutCard(false); ShortcutCard(true);
-  body.Children.Add(Text("Hai phím tắt hoạt động ngay cả khi tắt cả hai icon trong Tổng quan.|Both shortcuts work even when both icons are disabled in General.",13,"muted"));
+  void Keys(){
+   ShortcutCard(false); ShortcutCard(true);
+   SmartEditShortcutCard();
+   body.Children.Add(Text("Phím tắt này bật/tắt tính năng và chỉ áp dụng khi dùng Dịch bằng AI.|This shortcut toggles the feature and only applies to AI translation.",12.5,"muted"));
+   body.Children.Add(Text("Cả ba phím tắt hoạt động khi Foxtran chạy ở khay hệ thống.|All three shortcuts work while Foxtran is running in the system tray.",13,"muted"));
+ }
+ void SmartEditShortcutCard(){
+  var keys=new[]{"Ctrl + Alt + T","Ctrl + Alt + R","Ctrl + Alt + E","Ctrl + Alt + D","Ctrl + Shift + T","Alt + Q","Alt + T","Ctrl + Shift + Space"};
+  int index=Array.IndexOf(keys,c.SmartEditShortcut);if(index<0)index=2;
+  var caps=Line();
+  Action update=delegate{
+   caps.Children.Clear();
+   foreach(var part in c.SmartEditShortcut.Split('+')){
+    var key=Box(Text(part.Trim(),15,"ink",true),"field",12,6);key.Margin=new Thickness(0,0,8,0);caps.Children.Add(key);
+   }
+  };
+  Card("Dịch và chỉnh sửa thông minh|Smart translate and edit","",Choose(keys,index,i=>{c.SmartEditShortcut=keys[i];update();}));
+  update();Card("Bật/tắt tính năng|Toggle feature","",caps);
  }
  void ShortcutCard(bool read){
   var keys=new[]{"Ctrl + Alt + T","Ctrl + Alt + R","Ctrl + Alt + E","Ctrl + Alt + D","Ctrl + Shift + T","Alt + Q","Alt + T","Ctrl + Shift + Space"};
@@ -305,7 +330,34 @@ break;
   var test=ButtonOf(L("Kiểm tra kết nối|Test connection"),TestConnection);test.IsEnabled=!testing;
   Card("Trạng thái|Status","Gửi thử “Hello” tới máy chủ.|Send “Hello” to the server.",test);
  }
- async void TestConnection(){
+  void SmartEditing(){
+   Switch("Bật tính năng|Enable feature","",c.SmartEdit,v=>c.SmartEdit=v);
+   var target=LanguageChoice.All.FirstOrDefault(x=>x.Target==c.Language);
+   Card("Dịch sang|Translate to",target==null?"-":Locale(target).Label,ButtonOf(L("Thay đổi|Change"),delegate{page=2;Build();}));
+   var modes=new[]{"Proofread","Rewrite","Paragraph"};
+   var modeLabels=new[]{L("Dịch và sửa chính tả|Translate and proofread"),L("Dịch và viết lại hay hơn|Translate and rewrite better"),L("Dịch và viết thành đoạn văn|Translate into a paragraph")};
+   int modeIndex=Array.IndexOf(modes,c.SmartEditMode);if(modeIndex<0)modeIndex=0;
+   var voices=new[]{"Natural","Professional","Friendly","Formal","Concise"};
+   var voiceLabels=new[]{L("Tự nhiên|Natural"),L("Chuyên nghiệp|Professional"),L("Thân thiện|Friendly"),L("Trang trọng|Formal"),L("Súc tích|Concise")};
+   int voiceIndex=Array.IndexOf(voices,c.SmartVoice);if(voiceIndex<0)voiceIndex=0;
+   var prompt=new TextBox{Text=c.SmartPrompt(),AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Height=180,CaretBrush=B("ink"),Foreground=B("ink"),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(6),HorizontalAlignment=HorizontalAlignment.Stretch};
+   var promptFrame=Box(prompt,"field",7,6);promptFrame.HorizontalAlignment=HorizontalAlignment.Stretch;promptFrame.Margin=new Thickness(0,8,0,10);
+   bool syncing=false;
+   Action refreshPrompt=delegate{syncing=true;prompt.Text=c.SmartPrompt();prompt.CaretIndex=0;syncing=false;};
+   prompt.TextChanged+=delegate{if(!syncing)c.SetSmartPrompt(prompt.Text);};
+   Card("Kiểu chỉnh sửa|Editing style","Chọn cách AI xử lý nội dung được chọn.|Choose how AI should handle the selected text.",Choose(modeLabels,modeIndex,i=>{c.SmartEditMode=modes[i];refreshPrompt();},267));
+   Card("Giọng văn|Writing tone","",Choose(voiceLabels,voiceIndex,i=>c.SmartVoice=voices[i],267));
+   var promptContent=new StackPanel();
+   promptContent.Children.Add(Text("Prompt|Prompt",14,"ink",true));
+   var promptNote=Text("Có thể chỉnh prompt riêng cho từng kiểu chỉnh sửa.|An editable prompt is kept for each editing style.",12.5,"muted");promptNote.Margin=new Thickness(0,3,0,0);promptContent.Children.Add(promptNote);
+   promptContent.Children.Add(promptFrame);
+   var promptActions=new DockPanel{LastChildFill=true};
+   var promptHint=Text("Khôi phục prompt mặc định cho kiểu đang chọn.|Restore the default prompt for the selected style.",12,"muted");promptHint.VerticalAlignment=VerticalAlignment.Center;promptActions.Children.Add(promptHint);
+   var reset=ButtonOf(L("Về mặc định|Reset to default"),delegate{c.SetSmartPrompt("");refreshPrompt();});reset.Margin=new Thickness(10,0,0,0);DockPanel.SetDock(reset,Dock.Right);promptActions.Children.Add(reset);
+   promptContent.Children.Add(promptActions);
+   var promptCard=Box(promptContent);promptCard.Margin=new Thickness(0,0,0,9);body.Children.Add(promptCard);
+  }
+  async void TestConnection(){
   if(testing)return;testing=true;
   var draft=c.Copy();var secret=c.Google?null:token;Build();status.Text=L("Đang kiểm tra…|Checking…");
   try{await Task.Run(()=>draft.Translate("Hello",secret));status.Text=L("Kết nối thành công.|Connection successful.");}

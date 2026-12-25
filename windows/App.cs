@@ -6,6 +6,7 @@ using System.Net;
 using System.IO;
 using System.Threading;
 using System.Windows.Automation;
+using System.Linq;
 
 class Fox:Form {
  readonly NotifyIcon tray=new NotifyIcon();
@@ -16,8 +17,8 @@ class Fox:Form {
  bool dragging;
  int lastCandidate,misses;
  ReadWindow popup;
- int readId;
- string registeredRead;
+ int readId,smartEditId;
+ string registeredRead,registeredSmartEdit;
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=55};
  Config cfg;
  Selection selected;
@@ -42,7 +43,8 @@ class Fox:Form {
   if(!diagnostic){
    if(Register(cfg.Shortcut,1)){hotId=1;registered=cfg.Shortcut;}
    if(Register(cfg.ReadShortcut,2)){readId=2;registeredRead=cfg.ReadShortcut;}
-   if(hotId==0||readId==0)Notify(cfg.T("Phím tắt đã được dùng. Mở Phím tắt để đổi.","Shortcut unavailable. Choose a different hotkey."));
+   if(Register(cfg.SmartEditShortcut,3)){smartEditId=3;registeredSmartEdit=cfg.SmartEditShortcut;}
+   if(hotId==0||readId==0||smartEditId==0)Notify(cfg.T("Một hoặc nhiều phím tắt đã được dùng. Mở Phím tắt để đổi.","One or more shortcuts are already in use. Choose different shortcuts in Hotkeys."));
   }
   var hwnd=Handle;inputs=new InputEvents(p=>(bubble.Visible&&bubble.Bounds.Contains(p))||(reader.Visible&&reader.Bounds.Contains(p)),candidate=>OnInput(candidate),this);
   if(!inputs.Active)Notify(cfg.T("Hãy dùng phím tắt.","Use the keyboard shortcut."));
@@ -59,12 +61,12 @@ class Fox:Form {
  }
  void Save(Config draft,string token){
   draft.ReadLanguage=cfg.ReadLanguage;
-  if(!Bind(draft.Shortcut,draft.ReadShortcut))throw new Exception(draft.T("Phím tắt đã được dùng.","Shortcut already in use."));
+  if(!Bind(draft.Shortcut,draft.ReadShortcut,draft.SmartEditShortcut))throw new Exception(draft.T("Phím tắt đã được dùng hoặc bị trùng.","A shortcut is unavailable or duplicated."));
   try{
    if(cfg.Startup!=draft.Startup)Startup(draft.Startup);
    draft.Store(token);
   }catch{
-   Bind(cfg.Shortcut,cfg.ReadShortcut);
+   Bind(cfg.Shortcut,cfg.ReadShortcut,cfg.SmartEditShortcut);
    if(cfg.Startup!=draft.Startup)Startup(cfg.Startup);
    throw;
   }
@@ -93,7 +95,7 @@ class Fox:Form {
   exiting=true;
   if(settings!=null)settings.Close();
   if(popup!=null)popup.Dismiss();
-  pointerWatch.Dispose();reader.Dispose();Native.UnregisterHotKey(Handle,readId);
+  pointerWatch.Dispose();reader.Dispose();Native.UnregisterHotKey(Handle,readId);Native.UnregisterHotKey(Handle,smartEditId);
   inputs.Dispose();timer.Stop();Native.UnregisterHotKey(Handle,hotId);tray.Visible=false;tray.Dispose();bubble.Dispose();
   Application.ExitThread();
  }
@@ -102,20 +104,22 @@ class Fox:Form {
   uint mods=0x4000u|(name.Contains("Ctrl")?2u:0u)|(name.Contains("Alt")?1u:0u)|(name.Contains("Shift")?4u:0u);
   return Native.RegisterHotKey(Handle,id,mods,name.EndsWith("Space")?32u:(uint)name[name.Length-1]);
  }
- bool Bind(string replace,string read){
-  if(string.IsNullOrEmpty(replace)||string.IsNullOrEmpty(read)||replace==read)return false;
-  int first=replace==registered?hotId:replace==registeredRead?readId:0;
-  int second=read==registered?hotId:read==registeredRead?readId:0;
-  int free=1;while(free==hotId||free==readId)free++;
-  bool added=first==0;
-  if(added){first=free++;if(!Register(replace,first))return false;}
-  while(free==hotId||free==readId||free==first)free++;
-  if(second==0){
-   second=free;
-   if(!Register(read,second)){if(added)Native.UnregisterHotKey(Handle,first);return false;}
+ bool Bind(string replace,string read,string smart){
+  string[] wanted={replace,read,smart};
+  if(wanted.Any(String.IsNullOrEmpty)||wanted.Distinct().Count()!=wanted.Length)return false;
+  string[] oldNames={registered,registeredRead,registeredSmartEdit};
+  int[] oldIds={hotId,readId,smartEditId},next=new int[3];bool[] used=new bool[3];
+  for(int i=0;i<wanted.Length;i++)for(int j=0;j<oldNames.Length;j++)
+   if(!used[j]&&oldIds[j]!=0&&wanted[i]==oldNames[j]){next[i]=oldIds[j];used[j]=true;break;}
+  var added=new System.Collections.Generic.List<int>();
+  for(int i=0;i<wanted.Length;i++)if(next[i]==0){
+   int free=1;while(Array.IndexOf(oldIds,free)>=0||Array.IndexOf(next,free)>=0)free++;
+   if(!Register(wanted[i],free)){foreach(int id in added)Native.UnregisterHotKey(Handle,id);return false;}
+   next[i]=free;added.Add(free);
   }
-  foreach(int old in new[]{hotId,readId})if(old!=0&&old!=first&&old!=second)Native.UnregisterHotKey(Handle,old);
-  registered=replace;registeredRead=read;hotId=first;readId=second;return true;
+  foreach(int old in oldIds)if(old!=0&&Array.IndexOf(next,old)<0)Native.UnregisterHotKey(Handle,old);
+  registered=wanted[0];registeredRead=wanted[1];registeredSmartEdit=wanted[2];
+  hotId=next[0];readId=next[1];smartEditId=next[2];return true;
  }
  void ClearIcons(){
   generation++;selected=null;timer.Stop();bubble.Hide();reader.Hide();
@@ -183,7 +187,16 @@ class Fox:Form {
  protected override void WndProc(ref Message m){
   if(m.Msg==0x312 && readId!=0&&m.WParam.ToInt32()==readId){ReadText(null);return;}
   if(m.Msg==0x312 && hotId!=0&&m.WParam.ToInt32()==hotId){Translate(null);return;}
+  if(m.Msg==0x312 && smartEditId!=0&&m.WParam.ToInt32()==smartEditId){ToggleSmartEdit();return;}
   base.WndProc(ref m);
+ }
+ void ToggleSmartEdit(){
+  bool previous=cfg.SmartEdit;cfg.SmartEdit=!previous;
+  try{
+   cfg.Store(null);
+   if(settings!=null)settings.SyncSmartEdit(cfg.SmartEdit);
+   Notify(cfg.SmartEdit?cfg.T("Đã bật Dịch và chỉnh sửa thông minh.","Smart translate and edit is on."):cfg.T("Đã tắt Dịch và chỉnh sửa thông minh.","Smart translate and edit is off."));
+  }catch(Exception ex){cfg.SmartEdit=previous;Notify(cfg.Error(ex));}
  }
  // A low-level hook can be removed by Windows when the UI thread is busy.
  // Watch only the mouse button during idle time, never clipboard or UIA.
@@ -324,7 +337,7 @@ class Fox:Form {
    }
    Config current=cfg;
    if(cfg.Floating){bubble.Busy=true;bubble.Display(s.Anchor);timer.Start();}
-   string result=await Task.Run(()=>current.Translate(s.Text,current.Google?null:current.Key()));
+   string result=await Task.Run(()=>current.Translate(s.Text,current.Google?null:current.Key(),current.SmartEdit&&!current.Google));
    for(int i=0;i<30&&!Native.Ready();i++)await Task.Delay(50);
    if(s.ClipboardBacked){
     var verified=await ReadClipboardInput(source,s.Anchor,s.Text,s.EditableTarget);

@@ -41,7 +41,7 @@ Compatibility depends on what each source application exposes through Windows ac
 
 ## Download and install
 
-Push the `v0.4.12` tag to build and publish the Windows x64 setup program under the repository's **Releases** page. Download `Foxtran-Setup.exe` from the release assets. GitHub Actions also builds the installer on pushes to `main`, but release downloads are the recommended way to install Foxtran.
+Push the `v0.4.13` tag to build and publish the Windows x64 setup program under the repository's **Releases** page. Download `Foxtran-Setup.exe` from the release assets. GitHub Actions also builds the installer on pushes to `main`, but release downloads are the recommended way to install Foxtran.
 
 Run the setup program and follow the wizard. The default location is `C:\Program Files\Foxtran`. You can choose whether to create a desktop shortcut, and the final wizard page offers to launch Foxtran. The installer also creates a Start menu shortcut.
 
