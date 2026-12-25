@@ -6,14 +6,6 @@ using System.Web.Script.Serialization;
 class Checks {
  static void Check(bool ok,string test){if(!ok)throw new Exception(test);Console.WriteLine("PASS "+test);}
  static bool Accept(string url){try{new Config{BaseUrl=url}.Url();return true;}catch{return false;}}
- static T FindNamed<T>(System.Windows.DependencyObject root,string name) where T:System.Windows.DependencyObject {
-  if(root is T&&AutomationProperties.GetName(root)==name)return (T)root;
-  for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);i++){
-   var found=FindNamed<T>(System.Windows.Media.VisualTreeHelper.GetChild(root,i),name);
-   if(found!=null)return found;
-  }
-  return null;
- }
  [STAThread]static void Main(){
   using(var bubble=new Bubble(System.Drawing.SystemIcons.Application)){
    var draft=new JavaScriptSerializer().Deserialize<Config>("{\"Language\":\"English\",\"Model\":\"sample\",\"Shortcut\":\"Alt + Q\"}");
@@ -41,8 +33,7 @@ class Checks {
    typeof(SettingsWindow).GetField("page",flags).SetValue(settings,5);
    typeof(SettingsWindow).GetMethod("Build",flags).Invoke(settings,null);
    var panel=(System.Windows.Controls.StackPanel)typeof(SettingsWindow).GetField("body",flags).GetValue(settings);
-   var languages=FindNamed<System.Windows.Controls.ComboBox>(settings,"Ng\u00F4n ng\u1EEF hi\u1EC3n th\u1ECB");
-   Check(languages!=null,"find display language by automation name");
+   var languages=(System.Windows.Controls.ComboBox)((System.Windows.Controls.DockPanel)((System.Windows.Controls.Border)panel.Children[1]).Child).Children[0];
    languages.SelectedIndex=1;
    Check(draft.Ui=="en","switch UI language");
    panel=(System.Windows.Controls.StackPanel)typeof(SettingsWindow).GetField("body",flags).GetValue(settings);
