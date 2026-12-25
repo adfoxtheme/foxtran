@@ -6,6 +6,14 @@ using System.Web.Script.Serialization;
 class Checks {
  static void Check(bool ok,string test){if(!ok)throw new Exception(test);Console.WriteLine("PASS "+test);}
  static bool Accept(string url){try{new Config{BaseUrl=url}.Url();return true;}catch{return false;}}
+ static T FindNamed<T>(System.Windows.DependencyObject root,string name) where T:System.Windows.DependencyObject {
+  if(root is T&&AutomationProperties.GetName(root)==name)return (T)root;
+  for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);i++){
+   var found=FindNamed<T>(System.Windows.Media.VisualTreeHelper.GetChild(root,i),name);
+   if(found!=null)return found;
+  }
+  return null;
+ }
  [STAThread]static void Main(){
   using(var bubble=new Bubble(System.Drawing.SystemIcons.Application)){
    var draft=new JavaScriptSerializer().Deserialize<Config>("{\"Language\":\"English\",\"Model\":\"sample\",\"Shortcut\":\"Alt + Q\"}");
@@ -13,7 +21,7 @@ class Checks {
    var settings=new SettingsWindow(draft,bubble,(copy,secret)=>saved=copy.Copy());
    Check(settings.WindowStyle==System.Windows.WindowStyle.None&&settings.ResizeMode==System.Windows.ResizeMode.CanResize,"custom themed title bar with resize support");
    var flags=BindingFlags.NonPublic|BindingFlags.Instance;
-   foreach(string lang in new[]{"en","vi"})foreach(string theme in new[]{"System","Dark","Light"})for(int page=0;page<6;page++){
+   foreach(string lang in new[]{"en","vi"})foreach(string theme in new[]{"System","Dark","Light"})for(int page=0;page<7;page++){
     draft.Theme=theme;draft.Ui=lang;
     typeof(SettingsWindow).GetField("page",flags).SetValue(settings,page);
     typeof(SettingsWindow).GetMethod("Build",flags).Invoke(settings,null);
@@ -29,10 +37,11 @@ class Checks {
      using(var output=System.IO.File.Create("dist/"+theme+page+".png"))png.Save(output);
     }
    }
-   typeof(SettingsWindow).GetField("page",flags).SetValue(settings,4);
+   draft.Ui="vi";
+   typeof(SettingsWindow).GetField("page",flags).SetValue(settings,5);
    typeof(SettingsWindow).GetMethod("Build",flags).Invoke(settings,null);
-   var panel=(System.Windows.Controls.StackPanel)typeof(SettingsWindow).GetField("body",flags).GetValue(settings);
-   var languages=(System.Windows.Controls.ComboBox)((System.Windows.Controls.DockPanel)((System.Windows.Controls.Border)panel.Children[1]).Child).Children[0];
+   var languages=FindNamed<System.Windows.Controls.ComboBox>(settings,"Ng\u00F4n ng\u1EEF hi\u1EC3n th\u1ECB");
+   Check(languages!=null,"find display language by automation name");
    languages.SelectedIndex=1;
    Check(draft.Ui=="en","switch UI language");
    panel=(System.Windows.Controls.StackPanel)typeof(SettingsWindow).GetField("body",flags).GetValue(settings);
@@ -74,7 +83,7 @@ class Checks {
    var utf8=new System.Text.UTF8Encoding(false,true);
    Check(GoogleTranslation.Run(source,"vi",(value,code)=>utf8.GetString(utf8.GetBytes(value)))==source,"long text Unicode boundaries");
    settings.Close();
-   Check(draft.Language=="English","36 localized WPF layouts preserve translation target");
+   Check(draft.Language=="English","42 localized WPF layouts preserve translation target");
   }
   var legacy=new JavaScriptSerializer().Deserialize<Config>("{\"Floating\":false}");
   Check(!legacy.AnyIcon && legacy.ReadShortcut=="Ctrl + Alt + R","preserve old hidden icons setting");
